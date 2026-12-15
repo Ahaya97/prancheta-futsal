@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Prancheta Futsal</title>
+<style>
+:root{--bg:#101713;--panel:#19231d;--panel2:#202d25;--line:#34453a;--text:#f1f5f2;--muted:#a9b8ad;--accent:#64d58a;--blue:#56a8ff;--red:#ff6868}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+header{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1{font-size:19px;margin:0} .sub{color:var(--muted);font-size:12px}
+main{max-width:1100px;margin:auto;padding:14px;display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
+.courtWrap{width:100%;position:relative;touch-action:none}
+canvas{width:100%;height:auto;display:block;border-radius:10px;touch-action:none;background:#28794c}
+.toolbar,.controls,.row{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.toolbar{margin-bottom:10px}
+button,select,input{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:9px 11px}
+button{cursor:pointer}button:active{transform:scale(.98)}button.primary{background:#226b3b;border-color:#328b52}button.active{outline:2px solid var(--accent)}button.danger{color:#ff9b9b}
+button:disabled{opacity:.4;cursor:not-allowed}
+.side{display:flex;flex-direction:column;gap:12px}.sectionTitle{font-weight:700;margin:0 0 9px}.small{font-size:12px;color:var(--muted)}
+input[type=text]{width:100%}input[type=range]{padding:0;accent-color:var(--accent);width:100%}
+.stepList{display:flex;gap:6px;overflow:auto;padding:3px 0 8px}
+.step{min-width:62px;text-align:center}
+.step small{display:block;color:var(--muted);font-size:11px}
+hr{border:0;border-top:1px solid var(--line);margin:10px 0}
+.saved{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px;border:1px solid var(--line);border-radius:9px;margin-top:6px}
+.saved span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.status{min-height:18px;color:var(--muted);font-size:12px;margin-top:6px}
+@media(max-width:780px){main{grid-template-columns:1fr;padding:9px}.side{display:grid;grid-template-columns:1fr 1fr}.side .wide{grid-column:1/-1}header{padding:12px}.panel{padding:10px}}
+@media(max-width:480px){.side{grid-template-columns:1fr} .side .wide{grid-column:auto}button{padding:8px 9px;font-size:13px}}
+</style></head>
+<body>
+<header><div><h1>⚽ Prancheta de Futsal</h1><div class="sub">Jogadas em etapas com animação contínua</div></div><div class="row"><button id="newPlay">＋ Nova jogada</button><button id="save" class="primary">Salvar</button></div></header>
+<main>
+<section class="panel">
+ <div class="toolbar">
+  <button id="selectTool" class="active">↖ Selecionar</button><button id="arrowTool">↗ Desenhar seta</button>
+  <button id="addBlue">＋ Nosso jogador</button><button id="addRed">＋ Adversário</button><button id="addBall">＋ Bola</button>
+  <button id="deleteObj" class="danger">Excluir selecionado</button>
+ </div>
+ <div class="courtWrap"><canvas id="court" width="900" height="560"></canvas></div>
+ <div class="controls" style="margin-top:10px">
+  <button id="first">|◀</button><button id="prev">◀ Quadro</button><button id="play" class="primary">▶ Reproduzir</button><button id="next">Quadro ▶</button><button id="last">▶|</button>
+  <span class="small" id="frameLabel">Quadro 1/1</span>
+ </div>
+ <div style="margin-top:10px"><input id="scrub" type="range" min="0" max="0" value="0"></div>
+ <div class="row" style="margin-top:8px;justify-content:space-between"><label class="small">Velocidade da animação</label><span id="speedLabel" class="small">1×</span></div>
+ <input id="speed" type="range" min=".25" max="2" step=".25" value="1">
+ <div class="status" id="status">Arraste os jogadores para posicioná-los. Crie quadros para definir os próximos movimentos.</div>
+ <hr><div class="row" style="justify-content:space-between"><b>Etapas da jogada</b><button id="addStep" class="primary">＋ Adicionar próximo quadro</button></div>
+ <div class="stepList" id="stepList"></div>
+</section>
+<aside class="side">
+ <section class="panel">
+  <p class="sectionTitle">Jogada atual</p>
+  <input id="playName" type="text" value="Minha jogada" maxlength="60" aria-label="Nome da jogada">
+  <p class="small">Cada quadro guarda a posição de todos os elementos. Ao reproduzir, eles se deslocam suavemente até a posição seguinte.</p>
+  <hr><p class="sectionTitle">Ferramentas</p>
+  <p class="small">• Selecione e arraste jogadores ou a bola.<br>• Use “Desenhar seta” para indicar passe ou corrida no quadro atual.<br>• Adicione um quadro para definir a próxima posição.<br>• Os elementos que não forem movidos ficam parados.</p>
+ </section>
+ <section class="panel">
+  <p class="sectionTitle">Biblioteca de jogadas</p>
+  <div class="row"><button id="load" style="flex:1">Abrir selecionada</button><button id="deletePlay" class="danger">Excluir</button></div>
+  <div id="library"></div>
+  <div class="small" style="margin-top:8px">Salvas neste navegador e dispositivo.</div>
+ </section>
+ <section class="panel wide">
+  <p class="sectionTitle">Backup gratuito</p>
+  <div class="row"><button id="export">Exportar backup</button><button id="import">Importar backup</button><input id="file" type="file" accept="application/json" hidden></div>
+  <p class="small">Exporte um arquivo para guardar suas jogadas ou transferi-las para outro aparelho.</p>
+ </section>
+</aside>
+</main>
+<script>
+(()=>{
+const canvas=document.getElementById('court'),ctx=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+const STORE='prancheta_futsal_v1';
+let plays=[],current={id:uid(),name:'Minha jogada',frames:[initial()]},frame=0,selected=null,tool='select',drawing=null,playing=false,raf=0,lastTime=0,progress=0,drag=null;
+function uid(){return Math.random().toString(36).slice(2,10)}
+function initial(){return [
+{id:'b1',type:'blue',x:.28,y:.36,n:'1'},{id:'b2',type:'blue',x:.39,y:.25,n:'2'},{id:'b3',type:'blue',x:.39,y:.50,n:'3'},{id:'b4',type:'blue',x:.28,y:.66,n:'4'},{id:'b5',type:'blue',x:.15,y:.50,n:'5'},
+{id:'r1',type:'red',x:.72,y:.36,n:'1'},{id:'r2',type:'red',x:.61,y:.25,n:'2'},{id:'r3',type:'red',x:.61,y:.50,n:'3'},{id:'r4',type:'red',x:.72,y:.66,n:'4'},{id:'r5',type:'red',x:.85,y:.50,n:'5'},
+{id:'ball',type:'ball',x:.50,y:.50,n:''}
+]}
+function clone(x){return JSON.parse(JSON.stringify(x))}
+function frameData(){return current.frames[frame]}
+function setStatus(s){$('status').textContent=s}
+function drawCourt(){
+ const w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);ctx.fillStyle='#28794c';ctx.fillRect(0,0,w,h);
+ ctx.strokeStyle='rgba(255,255,255,.88)';ctx.lineWidth=3;
+ ctx.strokeRect(24,24,w-48,h-48);ctx.beginPath();ctx.moveTo(w/2,24);ctx.lineTo(w/2,h-24);ctx.stroke();
+ ctx.beginPath();ctx.arc(w/2,h/2,76,0,Math.PI*2);ctx.stroke();
+ // goal areas and goals
+ ctx.strokeRect(24,h/2-105,115,210);ctx.strokeRect(24,h/2-58,52,116);
+ ctx.strokeRect(w-139,h/2-105,115,210);ctx.strokeRect(w-76,h/2-58,52,116);
+ ctx.strokeRect(5,h/2-58,19,116);ctx.strokeRect(w-24,h/2-58,19,116);
+ ctx.beginPath();ctx.arc(115,h/2,4,0,Math.PI*2);ctx.arc(w-115,h/2,4,0,Math.PI*2);ctx.fillStyle='white';ctx.fill();
+ const f=current.frames[frame],next=current.frames[frame+1];
+ // arrows stored on current frame
+ (f.arrows||[]).forEach(a=>drawArrow(a.x1*w,a.y1*h,a.x2*w,a.y2*h,'#ffe36e'));
+ if(drawing)drawArrow(drawing.x1*w,drawing.y1*h,drawing.x2*w,drawing.y2*h,'#fff');
+ const positions=interpolated();
+ positions.forEach(o=>drawObject(o,o.id===selected));
+}
+function drawArrow(x1,y1,x2,y2,color){
+ ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+ const a=Math.atan2(y2-y1,x2-x1),l=17;ctx.beginPath();ctx.moveTo(x2,y2);ctx.lineTo(x2-l*Math.cos(a-.5),y2-l*Math.sin(a-.5));ctx.lineTo(x2-l*Math.cos(a+.5),y2-l*Math.sin(a+.5));ctx.closePath();ctx.fill();
+}
+function interpolated(){
+ const a=current.frames[frame],b=current.frames[Math.min(frame+1,current.frames.length-1)];
+ if(!playing||frame===current.frames.length-1)return clone(a);
+ const t=Math.max(0,Math.min(1,progress));const map=new Map(b.map(o=>[o.id,o]));
+ return a.map(o=>{const q=map.get(o.id);return q?{...o,x:o.x+(q.x-o.x)*t,y:o.y+(q.y-o.y)*t}:o});
+}
+function drawObject(o,sel){
+ const x=o.x*canvas.width,y=o.y*canvas.height;
+ if(o.type==='ball'){ctx.fillStyle='#fff';ctx.strokeStyle='#222';ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,13,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='#222';ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fill();}
+ else {ctx.fillStyle=o.type==='blue'?'#1879e8':'#d83e45';ctx.strokeStyle=sel?'#ffe36e':'white';ctx.lineWidth=sel?6:3;ctx.beginPath();ctx.arc(x,y,23,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='white';ctx.font='bold 20px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(o.n||'',x,y+1);}
+ if(sel){ctx.strokeStyle='#ffe36e';ctx.lineWidth=2;ctx.setLineDash([5,5]);ctx.beginPath();ctx.arc(x,y,o.type==='ball'?21:31,0,Math.PI*2);ctx.stroke();ctx.setLineDash([])}
+}
+function render(){
+ drawCourt();$('frameLabel').textContent=`Quadro ${frame+1}/${current.frames.length}`;
+ $('scrub').max=Math.max(0,current.frames.length-1);$('scrub').value=frame;
+ $('stepList').innerHTML='';current.frames.forEach((_,i)=>{const b=document.createElement('button');b.className='step'+(i===frame?' active':'');b.innerHTML=`Quadro ${i+1}<small>${i===0?'Início':'Etapa '+i}</small>`;b.onclick=()=>{stop();frame=i;selected=null;render()};$('stepList').append(b)});
+ $('playName').value=current.name;
+ $('prev').disabled=frame===0;$('first').disabled=frame===0;$('next').disabled=frame===current.frames.length-1;$('last').disabled=frame===current.frames.length-1;
+ $('play').textContent=playing?'Ⅱ Pausar':'▶ Reproduzir';
+}
+function stop(){playing=false;cancelAnimationFrame(raf);progress=0}
+function tick(ts){
+ if(!playing)return;if(!lastTime)lastTime=ts;const dt=ts-lastTime;lastTime=ts;
+ progress+=dt/(850/Number($('speed').value));
+ if(progress>=1){progress=0;if(frame<current.frames.length-1)frame++;else{stop();lastTime=0;render();return}}
+ drawCourt();$('frameLabel').textContent=`Quadro ${frame+1}/${current.frames.length}`;
+ raf=requestAnimationFrame(tick)
+}
+function togglePlay(){if(playing){stop();lastTime=0;render();return}if(frame>=current.frames.length-1)frame=0;playing=true;lastTime=0;$('play').textContent='Ⅱ Pausar';raf=requestAnimationFrame(tick)}
+function pos(e){const r=canvas.getBoundingClientRect();return{x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))}}
+function hit(p){const arr=frameData();for(let i=arr.length-1;i>=0;i--){const o=arr[i],d=Math.hypot((o.x-p.x)*canvas.width,(o.y-p.y)*canvas.height);if(d<(o.type==='ball'?22:29))return o}return null}
+canvas.addEventListener('pointerdown',e=>{if(playing)stop();const p=pos(e);if(tool==='arrow'){drawing={x1:p.x,y1:p.y,x2:p.x,y2:p.y};canvas.setPointerCapture(e.pointerId);render();return}const o=hit(p);selected=o?.id||null;if(o){drag=o;canvas.setPointerCapture(e.pointerId)}render()});
+canvas.addEventListener('pointermove',e=>{const p=pos(e);if(drawing){drawing.x2=p.x;drawing.y2=p.y;render();return}if(drag){drag.x=p.x;drag.y=p.y;render()}});
+canvas.addEventListener('pointerup',()=>{if(drawing){if(Math.hypot(drawing.x2-drawing.x1,drawing.y2-drawing.y1)>.015){frameData().arrows=frameData().arrows||[];frameData().arrows.push(drawing)}drawing=null}drag=null;render()});
+function add(type){const id=uid(),arr=frameData();let n=type==='blue'?'A':type==='red'?'D':'';arr.push({id,type,x:.5,y:.5,n});selected=id;render()}
+$('selectTool').onclick=()=>setTool('select');$('arrowTool').onclick=()=>setTool('arrow');
+function setTool(t){tool=t;$('selectTool').classList.toggle('active',t==='select');$('arrowTool').classList.toggle('active',t==='arrow');setStatus(t==='arrow'?'Arraste na quadra para desenhar uma seta.':'Arraste os elementos para movimentá-los.')}
+$('addBlue').onclick=()=>add('blue');$('addRed').onclick=()=>add('red');$('addBall').onclick=()=>add('ball');
+$('deleteObj').onclick=()=>{if(!selected)return;frameData().splice(0,frameData().length,...frameData().filter(o=>o.id!==selected));selected=null;render()};
+$('addStep').onclick=()=>{stop();const prev=clone(frameData());prev.arrows=[];current.frames.splice(frame+1,0,prev);frame++;selected=null;render();setStatus('Novo quadro criado. Arraste os jogadores para definir seus destinos.')};
+$('play').onclick=togglePlay;$('speed').oninput=()=>{$('speedLabel').textContent=$('speed').value+'×'};
+$('scrub').oninput=e=>{stop();frame=Number(e.target.value);render()};
+$('first').onclick=()=>{stop();frame=0;render()};$('last').onclick=()=>{stop();frame=current.frames.length-1;render()};
+$('prev').onclick=()=>{stop();frame=Math.max(0,frame-1);render()};$('next').onclick=()=>{stop();frame=Math.min(current.frames.length-1,frame+1);render()};
+function persist(){try{localStorage.setItem(STORE,JSON.stringify(plays));setStatus('Jogada salva neste dispositivo.')}catch(e){setStatus('Não foi possível salvar. Exporte um backup para liberar espaço.')}}
+function refreshLibrary(){plays.forEach((p,i)=>{});$('library').innerHTML='';plays.forEach(p=>{const d=document.createElement('div');d.className='saved';const s=document.createElement('span');s.textContent=p.name+' · '+p.frames.length+' quadros';const r=document.createElement('input');r.type='radio';r.name='lib';r.value=p.id;r.checked=p.id===current.id;r.onchange=()=>{};d.append(s,r);$('library').append(d)})}
+$('save').onclick=()=>{current.name=$('playName').value.trim()||'Jogada sem nome';const i=plays.findIndex(p=>p.id===current.id);if(i>=0)plays[i]=clone(current);else plays.push(clone(current));persist();refreshLibrary()};
+$('load').onclick=()=>{const id=document.querySelector('input[name="lib"]:checked')?.value;if(!id){setStatus('Selecione uma jogada na biblioteca.');return}const p=plays.find(x=>x.id===id);if(p){stop();current=clone(p);frame=0;selected=null;render();setStatus('Jogada aberta.')}};
+$('deletePlay').onclick=()=>{const id=document.querySelector('input[name="lib"]:checked')?.value;if(!id)return;plays=plays.filter(p=>p.id!==id);persist();refreshLibrary();setStatus('Jogada excluída da biblioteca.')};
+$('newPlay').onclick=()=>{stop();current={id:uid(),name:'Nova jogada',frames:[initial()]};frame=0;selected=null;render();setStatus('Nova jogada criada. Salve para adicioná-la à biblioteca.')};
+$('export').onclick=()=>{const blob=new Blob([JSON.stringify(plays,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='backup-prancheta-futsal.json';a.click();URL.revokeObjectURL(a.href)};
+$('import').onclick=()=>$('file').click();
+$('file').onchange=async e=>{try{const data=JSON.parse(await e.target.files[0].text());if(!Array.isArray(data))throw Error();plays=data;persist();refreshLibrary();setStatus('Backup importado.')}catch{setStatus('Arquivo de backup inválido.')}e.target.value=''};
+try{plays=JSON.parse(localStorage.getItem(STORE)||'[]')}catch{plays=[]}
+refreshLibrary();render();
+})();
+</script></body></html>
