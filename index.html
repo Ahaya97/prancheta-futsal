@@ -11,7 +11,7 @@ h1{font-size:19px;margin:0} .sub{color:var(--muted);font-size:12px}
 main{max-width:1100px;margin:auto;padding:14px;display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
 .courtWrap{width:100%;position:relative;touch-action:none}
-canvas{width:100%;height:auto;display:block;border-radius:10px;touch-action:none;background:#28794c}
+canvas{width:100%;height:auto;display:block;border-radius:10px;touch-action:none;overscroll-behavior:contain;background:#28794c;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .toolbar,.controls,.row{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
 .toolbar{margin-bottom:10px}
 button,select,input{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:9px 11px}
@@ -26,6 +26,7 @@ hr{border:0;border-top:1px solid var(--line);margin:10px 0}
 .saved{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px;border:1px solid var(--line);border-radius:9px;margin-top:6px}
 .saved span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .status{min-height:18px;color:var(--muted);font-size:12px;margin-top:6px}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:18px;width:min(440px,calc(100% - 24px));max-height:90vh;overflow:auto}dialog::backdrop{background:#000a}.field{display:grid;gap:5px;margin:10px 0}.field label{font-size:12px;color:var(--muted)}.field select,.field input{width:100%}.checks{display:flex;gap:14px;flex-wrap:wrap}.checks label{display:flex;align-items:center;gap:5px;font-size:13px}
 @media(max-width:780px){main{grid-template-columns:1fr;padding:9px}.side{display:grid;grid-template-columns:1fr 1fr}.side .wide{grid-column:1/-1}header{padding:12px}.panel{padding:10px}}
 @media(max-width:480px){.side{grid-template-columns:1fr} .side .wide{grid-column:auto}button{padding:8px 9px;font-size:13px}}
 </style></head>
@@ -36,7 +37,7 @@ hr{border:0;border-top:1px solid var(--line);margin:10px 0}
  <div class="toolbar">
   <button id="selectTool" class="active">↖ Selecionar</button><button id="arrowTool">↗ Desenhar seta</button>
   <button id="addBlue">＋ Nosso jogador</button><button id="addRed">＋ Adversário</button><button id="addBall">＋ Bola</button>
-  <button id="deleteObj" class="danger">Excluir selecionado</button>
+  <button id="deleteObj" class="danger">Excluir selecionado</button><button id="undo" title="Desfazer (Ctrl+Z)">↶ Desfazer</button>
  </div>
  <div class="courtWrap"><canvas id="court" width="900" height="560"></canvas></div>
  <div class="controls" style="margin-top:10px">
@@ -52,7 +53,8 @@ hr{border:0;border-top:1px solid var(--line);margin:10px 0}
 </section>
 <aside class="side">
  <section class="panel">
-  <p class="sectionTitle">Jogada atual</p>
+  <p class="sectionTitle">Cores dos times</p><div class="field"><label>Nosso time</label><select id="blueColor"><option value="#1879e8">Azul</option><option value="#8b5cf6">Roxo</option><option value="#16a34a">Verde</option><option value="#eab308">Amarelo</option><option value="#f97316">Laranja</option><option value="#ec4899">Rosa</option><option value="#64748b">Cinza</option><option value="#ffffff">Branco</option><option value="#111827">Preto</option></select></div><div class="field"><label>Adversário</label><select id="redColor"><option value="#d83e45">Vermelho</option><option value="#8b5cf6">Roxo</option><option value="#16a34a">Verde</option><option value="#eab308">Amarelo</option><option value="#f97316">Laranja</option><option value="#ec4899">Rosa</option><option value="#64748b">Cinza</option><option value="#ffffff">Branco</option><option value="#111827">Preto</option></select></div>
+  <hr><p class="sectionTitle">Jogada atual</p>
   <input id="playName" type="text" value="Minha jogada" maxlength="60" aria-label="Nome da jogada">
   <p class="small">Cada quadro guarda a posição de todos os elementos. Ao reproduzir, eles se deslocam suavemente até a posição seguinte.</p>
   <hr><p class="sectionTitle">Ferramentas</p>
@@ -60,7 +62,7 @@ hr{border:0;border-top:1px solid var(--line);margin:10px 0}
  </section>
  <section class="panel">
   <p class="sectionTitle">Biblioteca de jogadas</p>
-  <div class="row"><button id="load" style="flex:1">Abrir selecionada</button><button id="deletePlay" class="danger">Excluir</button></div>
+  <div class="row"><button id="newFolder">＋ Nova pasta</button><select id="folderSelect" style="flex:1" aria-label="Pasta"></select></div><div class="row" style="margin-top:6px"><button id="load" style="flex:1">Abrir selecionada</button><button id="deletePlay" class="danger">Excluir</button></div>
   <div id="library"></div>
   <div class="small" style="margin-top:8px">Salvas neste navegador e dispositivo.</div>
  </section>
@@ -71,19 +73,23 @@ hr{border:0;border-top:1px solid var(--line);margin:10px 0}
  </section>
 </aside>
 </main>
+<dialog id="playerDialog"><form method="dialog"><h3 style="margin:0 0 8px">Editar jogador</h3><div class="field"><label>Número da camisa</label><input id="playerNumber" type="number" min="0" max="99"></div><div class="field"><label>Posição / função</label><select id="playerRole"><option value="">Não definida</option><option>Goleiro</option><option>Fixo</option><option>Ala</option><option>Pivô</option><option>Zagueiro</option><option>Lateral</option><option>Meia central</option><option>Volante</option><option>Meia atacante</option><option>Ponta</option><option>Segundo atacante</option><option>Atacante</option></select></div><div class="field"><label>Cor individual</label><select id="playerColor"><option value="">Cor do time</option><option value="#1879e8">Azul</option><option value="#d83e45">Vermelho</option><option value="#8b5cf6">Roxo</option><option value="#16a34a">Verde</option><option value="#eab308">Amarelo</option><option value="#f97316">Laranja</option><option value="#ec4899">Rosa</option><option value="#64748b">Cinza</option><option value="#ffffff">Branco</option><option value="#111827">Preto</option></select></div><div class="checks"><label><input id="playerCaptain" type="checkbox"> Capitão</label><label><input id="playerGoal" type="checkbox"> ⚽ Gol</label><label><input id="playerCard" type="checkbox"> 🟨 Cartão</label><label><input id="playerAssist" type="checkbox"> 👟 Assistência</label></div><div class="row" style="justify-content:flex-end;margin-top:16px"><button value="cancel">Cancelar</button><button id="playerApply" value="ok" class="primary">Salvar</button></div></form></dialog>
 <script>
 (()=>{
 const canvas=document.getElementById('court'),ctx=canvas.getContext('2d');
 const $=id=>document.getElementById(id);
-const STORE='prancheta_futsal_v1';
-let plays=[],current={id:uid(),name:'Minha jogada',frames:[initial()]},frame=0,selected=null,tool='select',drawing=null,playing=false,raf=0,lastTime=0,progress=0,drag=null;
+const STORE='prancheta_futsal_v1',FSTORE='prancheta_futsal_folders_v1';
+let plays=[],folders=[],activeFolder='',current={id:uid(),name:'Minha jogada',frames:[initial()]},frame=0,selected=null,tool='select',drawing=null,playing=false,raf=0,lastTime=0,progress=0,drag=null,history=[],lastTap={id:null,time:0};
+let teamColors={blue:'#1879e8',red:'#d83e45'};
+function snapshot(){history.push({current:clone(current),frame,selected,teamColors:clone(teamColors)});if(history.length>80)history.shift();$('undo').disabled=false}
+function undo(){if(!history.length)return;stop();const h=history.pop();current=h.current;frame=h.frame;selected=h.selected;if(h.teamColors)teamColors=h.teamColors;$('blueColor').value=teamColors.blue;$('redColor').value=teamColors.red;render();setStatus('Última ação desfeita.');$('undo').disabled=!history.length}
 function uid(){return Math.random().toString(36).slice(2,10)}
 function initial(){return [
 {id:'b1',type:'blue',x:.28,y:.36,n:'1'},{id:'b2',type:'blue',x:.39,y:.25,n:'2'},{id:'b3',type:'blue',x:.39,y:.50,n:'3'},{id:'b4',type:'blue',x:.28,y:.66,n:'4'},{id:'b5',type:'blue',x:.15,y:.50,n:'5'},
 {id:'r1',type:'red',x:.72,y:.36,n:'1'},{id:'r2',type:'red',x:.61,y:.25,n:'2'},{id:'r3',type:'red',x:.61,y:.50,n:'3'},{id:'r4',type:'red',x:.72,y:.66,n:'4'},{id:'r5',type:'red',x:.85,y:.50,n:'5'},
 {id:'ball',type:'ball',x:.50,y:.50,n:''}
 ]}
-function clone(x){return JSON.parse(JSON.stringify(x))}
+function clone(x){if(Array.isArray(x)){const a=x.map(clone);if(x.arrows)a.arrows=clone(x.arrows);return a}if(x&&typeof x==='object'){const o={};Object.keys(x).forEach(k=>o[k]=clone(x[k]));return o}return x}
 function frameData(){return current.frames[frame]}
 function setStatus(s){$('status').textContent=s}
 function drawCourt(){
@@ -116,7 +122,7 @@ function interpolated(){
 function drawObject(o,sel){
  const x=o.x*canvas.width,y=o.y*canvas.height;
  if(o.type==='ball'){ctx.fillStyle='#fff';ctx.strokeStyle='#222';ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,13,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='#222';ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fill();}
- else {ctx.fillStyle=o.type==='blue'?'#1879e8':'#d83e45';ctx.strokeStyle=sel?'#ffe36e':'white';ctx.lineWidth=sel?6:3;ctx.beginPath();ctx.arc(x,y,23,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='white';ctx.font='bold 20px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(o.n||'',x,y+1);}
+ else {ctx.fillStyle=o.color||teamColors[o.type]|| (o.type==='blue'?'#1879e8':'#d83e45');ctx.strokeStyle=sel?'#ffe36e':'white';ctx.lineWidth=sel?6:3;ctx.beginPath();ctx.arc(x,y,23,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='white';ctx.font='bold 20px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(o.n||'',x,y+1);if(o.captain){ctx.fillStyle='#ffe36e';ctx.font='bold 15px system-ui';ctx.fillText('C',x+25,y-22)}const marks=[];if(o.goal)marks.push('⚽');if(o.card)marks.push('🟨');if(o.assist)marks.push('👟');if(marks.length){ctx.font='17px system-ui';ctx.fillStyle='white';ctx.fillText(marks.join(''),x,y-34)}}
  if(sel){ctx.strokeStyle='#ffe36e';ctx.lineWidth=2;ctx.setLineDash([5,5]);ctx.beginPath();ctx.arc(x,y,o.type==='ball'?21:31,0,Math.PI*2);ctx.stroke();ctx.setLineDash([])}
 }
 function render(){
@@ -138,29 +144,38 @@ function tick(ts){
 function togglePlay(){if(playing){stop();lastTime=0;render();return}if(frame>=current.frames.length-1)frame=0;playing=true;lastTime=0;$('play').textContent='Ⅱ Pausar';raf=requestAnimationFrame(tick)}
 function pos(e){const r=canvas.getBoundingClientRect();return{x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))}}
 function hit(p){const arr=frameData();for(let i=arr.length-1;i>=0;i--){const o=arr[i],d=Math.hypot((o.x-p.x)*canvas.width,(o.y-p.y)*canvas.height);if(d<(o.type==='ball'?22:29))return o}return null}
-canvas.addEventListener('pointerdown',e=>{if(playing)stop();const p=pos(e);if(tool==='arrow'){drawing={x1:p.x,y1:p.y,x2:p.x,y2:p.y};canvas.setPointerCapture(e.pointerId);render();return}const o=hit(p);selected=o?.id||null;if(o){drag=o;canvas.setPointerCapture(e.pointerId)}render()});
-canvas.addEventListener('pointermove',e=>{const p=pos(e);if(drawing){drawing.x2=p.x;drawing.y2=p.y;render();return}if(drag){drag.x=p.x;drag.y=p.y;render()}});
-canvas.addEventListener('pointerup',()=>{if(drawing){if(Math.hypot(drawing.x2-drawing.x1,drawing.y2-drawing.y1)>.015){frameData().arrows=frameData().arrows||[];frameData().arrows.push(drawing)}drawing=null}drag=null;render()});
-function add(type){const id=uid(),arr=frameData();let n=type==='blue'?'A':type==='red'?'D':'';arr.push({id,type,x:.5,y:.5,n});selected=id;render()}
+function segmentDistance(p,a){const x=p.x*canvas.width,y=p.y*canvas.height,x1=a.x1*canvas.width,y1=a.y1*canvas.height,x2=a.x2*canvas.width,y2=a.y2*canvas.height,dx=x2-x1,dy=y2-y1,t=Math.max(0,Math.min(1,((x-x1)*dx+(y-y1)*dy)/(dx*dx+dy*dy||1)));return Math.hypot(x-(x1+t*dx),y-(y1+t*dy))}
+function hitArrow(p){const aa=frameData().arrows||[];for(let i=aa.length-1;i>=0;i--)if(segmentDistance(p,aa[i])<13)return aa[i];return null}
+canvas.addEventListener('pointerdown',e=>{e.preventDefault();if(playing)stop();const p=pos(e);if(tool==='arrow'){snapshot();drawing={id:uid(),x1:p.x,y1:p.y,x2:p.x,y2:p.y};canvas.setPointerCapture(e.pointerId);render();return}const o=hit(p);if(o){const now=Date.now();if(lastTap.id===o.id&&now-lastTap.time<420){openPlayer(o);lastTap={id:null,time:0};return}lastTap={id:o.id,time:now};snapshot();selected=o.id;drag=o;canvas.setPointerCapture(e.pointerId)}else{const ar=hitArrow(p);selected=ar?ar.id:null;drag=null}render()},{passive:false});
+canvas.addEventListener('pointermove',e=>{if(!drag&&!drawing)return;e.preventDefault();const p=pos(e);if(drawing){drawing.x2=p.x;drawing.y2=p.y;render();return}if(drag){drag.x=p.x;drag.y=p.y;render()}},{passive:false});
+canvas.addEventListener('pointerup',e=>{e.preventDefault();if(drawing){if(Math.hypot(drawing.x2-drawing.x1,drawing.y2-drawing.y1)>.015){frameData().arrows=frameData().arrows||[];frameData().arrows.push(drawing)}}drawing=null;drag=null;render()},{passive:false});
+canvas.addEventListener('pointercancel',()=>{drawing=null;drag=null;render()});
+function openPlayer(o){if(o.type==='ball')return;$('playerNumber').value=o.n??'';$('playerRole').value=o.role||'';$('playerColor').value=o.color||'';$('playerCaptain').checked=!!o.captain;$('playerGoal').checked=!!o.goal;$('playerCard').checked=!!o.card;$('playerAssist').checked=!!o.assist;$('playerDialog').showModal();$('playerApply').onclick=()=>{snapshot();const attrs={n:$('playerNumber').value||'0',role:$('playerRole').value,color:$('playerColor').value||'',captain:$('playerCaptain').checked,goal:$('playerGoal').checked,card:$('playerCard').checked,assist:$('playerAssist').checked};current.frames.forEach(fr=>{const p=fr.find(q=>q.id===o.id);if(p)Object.assign(p,attrs)});render()}}
+function add(type){snapshot();const id=uid(),arr=frameData();let n='';if(type==='blue'||type==='red'){const used=arr.filter(o=>o.type===type).map(o=>Number(o.n)).filter(Number.isFinite);let next=1;while(used.includes(next))next++;n=String(next)}arr.push({id,type,x:.5,y:.5,n});selected=id;render()}
 $('selectTool').onclick=()=>setTool('select');$('arrowTool').onclick=()=>setTool('arrow');
 function setTool(t){tool=t;$('selectTool').classList.toggle('active',t==='select');$('arrowTool').classList.toggle('active',t==='arrow');setStatus(t==='arrow'?'Arraste na quadra para desenhar uma seta.':'Arraste os elementos para movimentá-los.')}
 $('addBlue').onclick=()=>add('blue');$('addRed').onclick=()=>add('red');$('addBall').onclick=()=>add('ball');
-$('deleteObj').onclick=()=>{if(!selected)return;frameData().splice(0,frameData().length,...frameData().filter(o=>o.id!==selected));selected=null;render()};
-$('addStep').onclick=()=>{stop();const prev=clone(frameData());prev.arrows=[];current.frames.splice(frame+1,0,prev);frame++;selected=null;render();setStatus('Novo quadro criado. Arraste os jogadores para definir seus destinos.')};
+$('deleteObj').onclick=()=>{if(!selected)return;snapshot();const a=frameData();const objs=a.filter(o=>o.id!==selected);if(objs.length!==a.length)a.splice(0,a.length,...objs);else a.arrows=(a.arrows||[]).filter(o=>o.id!==selected);selected=null;render()};
+$('undo').onclick=undo;document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo()}});
+$('addStep').onclick=()=>{snapshot();stop();const prev=clone(frameData());prev.arrows=[];current.frames.splice(frame+1,0,prev);frame++;selected=null;render();setStatus('Novo quadro criado. Arraste os jogadores para definir seus destinos.')};
 $('play').onclick=togglePlay;$('speed').oninput=()=>{$('speedLabel').textContent=$('speed').value+'×'};
 $('scrub').oninput=e=>{stop();frame=Number(e.target.value);render()};
 $('first').onclick=()=>{stop();frame=0;render()};$('last').onclick=()=>{stop();frame=current.frames.length-1;render()};
 $('prev').onclick=()=>{stop();frame=Math.max(0,frame-1);render()};$('next').onclick=()=>{stop();frame=Math.min(current.frames.length-1,frame+1);render()};
-function persist(){try{localStorage.setItem(STORE,JSON.stringify(plays));setStatus('Jogada salva neste dispositivo.')}catch(e){setStatus('Não foi possível salvar. Exporte um backup para liberar espaço.')}}
-function refreshLibrary(){plays.forEach((p,i)=>{});$('library').innerHTML='';plays.forEach(p=>{const d=document.createElement('div');d.className='saved';const s=document.createElement('span');s.textContent=p.name+' · '+p.frames.length+' quadros';const r=document.createElement('input');r.type='radio';r.name='lib';r.value=p.id;r.checked=p.id===current.id;r.onchange=()=>{};d.append(s,r);$('library').append(d)})}
-$('save').onclick=()=>{current.name=$('playName').value.trim()||'Jogada sem nome';const i=plays.findIndex(p=>p.id===current.id);if(i>=0)plays[i]=clone(current);else plays.push(clone(current));persist();refreshLibrary()};
-$('load').onclick=()=>{const id=document.querySelector('input[name="lib"]:checked')?.value;if(!id){setStatus('Selecione uma jogada na biblioteca.');return}const p=plays.find(x=>x.id===id);if(p){stop();current=clone(p);frame=0;selected=null;render();setStatus('Jogada aberta.')}};
+function applyTeamColor(type,color){snapshot();teamColors[type]=color;current.teamColors=clone(teamColors);current.frames.forEach(fr=>fr.forEach(o=>{if(o.type===type)delete o.color}));$('blueColor').value=teamColors.blue;$('redColor').value=teamColors.red;render()}
+$('blueColor').onchange=e=>applyTeamColor('blue',e.target.value);$('redColor').onchange=e=>applyTeamColor('red',e.target.value);
+function refreshFolders(){const sel=$('folderSelect');sel.innerHTML='';folders.forEach(f=>{const op=document.createElement('option');op.value=f.id;op.textContent=f.name;sel.append(op)});if(activeFolder)sel.value=activeFolder;refreshLibrary()}
+$('newFolder').onclick=()=>{const name=prompt('Nome da nova pasta:');if(!name||!name.trim())return;const f={id:uid(),name:name.trim()};folders.push(f);activeFolder=f.id;localStorage.setItem(FSTORE,JSON.stringify(folders));refreshFolders();setStatus('Pasta criada. Agora salve sua jogada nela.')};
+$('folderSelect').onchange=e=>{activeFolder=e.target.value;refreshLibrary()};
+function persist(){try{localStorage.setItem(STORE,JSON.stringify(plays));localStorage.setItem(FSTORE,JSON.stringify(folders));setStatus('Jogada salva neste dispositivo.')}catch(e){setStatus('Não foi possível salvar. Exporte um backup para liberar espaço.')}}
+function refreshLibrary(){const box=$('library');box.innerHTML='';plays.filter(p=>!p.folderId||p.folderId===activeFolder).forEach(p=>{const d=document.createElement('div');d.className='saved';const s=document.createElement('span');s.textContent=p.name+' · '+p.frames.length+' quadros';const r=document.createElement('input');r.type='radio';r.name='lib';r.value=p.id;r.checked=p.id===current.id;d.append(s,r);box.append(d)})}
+$('save').onclick=()=>{if(!folders.length){const name=prompt('Antes de salvar, crie sua primeira pasta. Qual será o nome dela?');if(!name||!name.trim()){setStatus('Crie uma pasta para guardar a jogada.');return}const f={id:uid(),name:name.trim()};folders.push(f);activeFolder=f.id}if(!activeFolder){setStatus('Selecione ou crie uma pasta primeiro.');return}current.name=$('playName').value.trim()||'Jogada sem nome';current.folderId=activeFolder;current.teamColors=clone(teamColors);const i=plays.findIndex(p=>p.id===current.id);if(i>=0)plays[i]=clone(current);else plays.push(clone(current));persist();refreshFolders();setStatus('Jogada salva na pasta selecionada.')};
+$('load').onclick=()=>{const id=document.querySelector('input[name="lib"]:checked')?.value;if(!id){setStatus('Selecione uma jogada na biblioteca.');return}const p=plays.find(x=>x.id===id);if(p){stop();current=clone(p);if(current.teamColors)teamColors=clone(current.teamColors);$('blueColor').value=teamColors.blue;$('redColor').value=teamColors.red;frame=0;selected=null;render();setStatus('Jogada aberta.')}};
 $('deletePlay').onclick=()=>{const id=document.querySelector('input[name="lib"]:checked')?.value;if(!id)return;plays=plays.filter(p=>p.id!==id);persist();refreshLibrary();setStatus('Jogada excluída da biblioteca.')};
-$('newPlay').onclick=()=>{stop();current={id:uid(),name:'Nova jogada',frames:[initial()]};frame=0;selected=null;render();setStatus('Nova jogada criada. Salve para adicioná-la à biblioteca.')};
+$('newPlay').onclick=()=>{snapshot();stop();current={id:uid(),name:'Nova jogada',frames:[initial()]};frame=0;selected=null;render();setStatus('Nova jogada criada. Salve para adicioná-la à biblioteca.')};
 $('export').onclick=()=>{const blob=new Blob([JSON.stringify(plays,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='backup-prancheta-futsal.json';a.click();URL.revokeObjectURL(a.href)};
 $('import').onclick=()=>$('file').click();
 $('file').onchange=async e=>{try{const data=JSON.parse(await e.target.files[0].text());if(!Array.isArray(data))throw Error();plays=data;persist();refreshLibrary();setStatus('Backup importado.')}catch{setStatus('Arquivo de backup inválido.')}e.target.value=''};
-try{plays=JSON.parse(localStorage.getItem(STORE)||'[]')}catch{plays=[]}
-refreshLibrary();render();
+try{plays=JSON.parse(localStorage.getItem(STORE)||'[]')}catch{plays=[]}try{folders=JSON.parse(localStorage.getItem(FSTORE)||'[]')}catch{folders=[]}if(plays.some(p=>!p.folderId)){let f=folders.find(x=>x.name==='Jogadas antigas');if(!f){f={id:uid(),name:'Jogadas antigas'};folders.push(f)}plays.forEach(p=>{if(!p.folderId)p.folderId=f.id});activeFolder=f.id;localStorage.setItem(STORE,JSON.stringify(plays));localStorage.setItem(FSTORE,JSON.stringify(folders))}if(!activeFolder&&folders.length)activeFolder=folders[0].id;$('undo').disabled=true;refreshFolders();render();
 })();
 </script></body></html>
